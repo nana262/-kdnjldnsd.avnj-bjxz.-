@@ -1603,7 +1603,7 @@
       const failedSheets = [];
 
       for (const cfg of sheetConfigs) {
-        const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(cfg.name)}&_=${Date.now()}`;
+        const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&tq=select%20*&sheet=${encodeURIComponent(cfg.name)}&_=${Date.now()}`;
         try {
           const res = await fetch(url);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
