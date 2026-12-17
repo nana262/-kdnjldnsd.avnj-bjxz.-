@@ -297,22 +297,6 @@
         .toUpperCase();
     }
 
-    function extractCharIdFromAutoRow(row) {
-      const explicitCharId = normId(pickField(row, ['キャラID', 'キャラクターID', 'キャラクターＩＤ', '対象キャラID']));
-      if (explicitCharId) return explicitCharId;
-      const autoId = normId(pickField(row, ['オートスキルID', 'ID']));
-      if (autoId.includes('-')) {
-        return autoId.split('-')[0].trim();
-      }
-      const values = Object.values(row || {});
-      for (const v of values) {
-        const nv = normId(v);
-        if (/^CHAR\d+$/i.test(nv)) return nv;
-        if (/^CHAR\d+-AUTO/i.test(nv)) return nv.split('-')[0].trim();
-      }
-      return "";
-    }
-
     function normTrait(val) {
       if (!val) return "";
       return String(val)
@@ -885,16 +869,7 @@
       const currentIllust = illusts[state.activeIllustIndex];
 
       const charSkills = db.skills.filter(s => normId(pickField(s, ['キャラID', 'キャラクターID', 'ID'])) === canonicalId);
-      const charAutoSkills = db.autoskills.filter(a => {
-        const autoCharId = extractCharIdFromAutoRow(a);
-        if (autoCharId && autoCharId === canonicalId) return true;
-        const autoCharName = normalizeCharGroupKey(pickField(a, ['キャラクター名', 'キャラ名']));
-        const autoVer = normalizeCharGroupKey(pickField(a, ['バージョン名', 'バージョン']));
-        if (autoCharName && autoCharName === normalizeCharGroupKey(cName)) {
-          if (!autoVer || autoVer === normalizeCharGroupKey(cVer)) return true;
-        }
-        return false;
-      });
+      const charAutoSkills = db.autoskills.filter(a => normId(pickField(a, ['キャラID', 'キャラクターID', 'ID'])) === canonicalId);
       const charPotentials = db.potentials.filter(p => normId(pickField(p, ['キャラID', 'キャラクターID', 'ID'])) === canonicalId);
       const charSpPotentials = charPotentials.filter(p => pickField(p, ['潜在解放区分', '区分']) === 'SP');
       const charNormalPotentials = charPotentials.filter(p => pickField(p, ['潜在解放区分', '区分']) !== 'SP');
