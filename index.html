@@ -255,6 +255,8 @@
 
   <script>
     const DEFAULT_SHEET_ID = "1ART5N_E5yqPRsvRvHaT1sM55eNYBfqfjwGLuAypp9j0";
+    // 「編成メンバー」シートの gid がわかる場合はここに数字を入れると export 方式で取得できます
+    const TEAM_MEMBERS_GID = "";
 
     const MEMORY_TRAITS_26 = [
       "HP回復",
@@ -1585,6 +1587,35 @@
       return match ? match[1] : input.trim();
     }
 
+    async function fetchCsvWithFallback(sheetId, cfg) {
+      const candidateUrls = [];
+      if (cfg.key === 'teamMembers' && TEAM_MEMBERS_GID) {
+        candidateUrls.push(`https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${encodeURIComponent(TEAM_MEMBERS_GID)}&_=${Date.now()}`);
+      }
+      candidateUrls.push(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&tq=select%20*&sheet=${encodeURIComponent(cfg.name)}&_=${Date.now()}`);
+
+      for (const url of candidateUrls) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const csvText = await res.text();
+          if (!csvText || csvText.trim().startsWith('<!DOCTYPE') || csvText.trim().startsWith('<html')) {
+            continue;
+          }
+          const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
+          const rows = (parsed.data || []).filter(row =>
+            Object.values(row).some(v => v !== null && v !== undefined && String(v).trim() !== '')
+          );
+          if (rows.length > 0) {
+            return { ok: true, rows };
+          }
+        } catch (err) {
+          // 次のURLを試行
+        }
+      }
+      return { ok: false, rows: [] };
+    }
+
     async function fetchSheetDataById(sheetId, silent = false) {
       const sheetConfigs = [
         { key: 'characters', name: 'キャラクター' },
@@ -1603,20 +1634,11 @@
       const failedSheets = [];
 
       for (const cfg of sheetConfigs) {
-        const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&tq=select%20*&sheet=${encodeURIComponent(cfg.name)}&_=${Date.now()}`;
-        try {
-          const res = await fetch(url);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const csvText = await res.text();
-          if (!csvText || csvText.trim().startsWith('<!DOCTYPE') || csvText.trim().startsWith('<html')) {
-            throw new Error('非CSVレスポンス');
-          }
-          const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
-          newDb[cfg.key] = (parsed.data || []).filter(row =>
-            Object.values(row).some(v => v !== null && v !== undefined && String(v).trim() !== '')
-          );
+        const result = await fetchCsvWithFallback(sheetId, cfg);
+        if (result.ok) {
+          newDb[cfg.key] = result.rows;
           loadedCount++;
-        } catch (err) {
+        } else {
           newDb[cfg.key] = [];
           failedSheets.push(cfg.name);
         }
