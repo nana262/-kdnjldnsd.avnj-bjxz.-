@@ -611,7 +611,7 @@
       const target = normId(rawId);
       if (!target) return null;
       return db.characters.find(c => normId(pickField(c, ['キャラID', 'キャラクターID', 'ID'])) === target)
-          || db.characters.find(c => normalizeCharGroupKey(pickField(c, ['キャラクター名', '名前'])) === normalizeCharGroupKey(rawId))
+          || db.characters.find(c => normId(pickField(c, ['キャラクター名', '名前'])) === target)
           || null;
     }
 
@@ -954,7 +954,7 @@
 
           <div class="tab-panel-enter">
             ${state.activeDetailTab === 'skills' ? renderSkillsTab(charSkills) : ''}
-            ${state.activeDetailTab === 'autoskills' ? renderAutoSkillsTab(charAutoSkills, charSpPotentials, canonicalId) : ''}
+            ${state.activeDetailTab === 'autoskills' ? renderAutoSkillsTab(charAutoSkills, charSpPotentials) : ''}
             ${state.activeDetailTab === 'potentials' ? renderPotentialsTab(charNormalPotentials) : ''}
             ${state.activeDetailTab === 'teams' ? renderCharacterTeamsTab(canonicalId) : ''}
           </div>
@@ -1097,7 +1097,7 @@
       `;
     }
 
-    function renderAutoSkillsTab(autoskills, spPotentials, canonicalId = '') {
+    function renderAutoSkillsTab(autoskills, spPotentials) {
       if (autoskills.length === 0 && spPotentials.length === 0) {
         return `<div class="p-8 text-center rounded-2xl bg-[#101220] border border-slate-800 text-slate-400 text-sm">登録されているオートスキルがありません。</div>`;
       }
@@ -1587,35 +1587,6 @@
       return match ? match[1] : input.trim();
     }
 
-    async function fetchCsvWithFallback(sheetId, cfg) {
-      const candidateUrls = [];
-      if (cfg.key === 'teamMembers' && TEAM_MEMBERS_GID) {
-        candidateUrls.push(`https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${encodeURIComponent(TEAM_MEMBERS_GID)}&_=${Date.now()}`);
-      }
-      candidateUrls.push(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&tq=select%20*&sheet=${encodeURIComponent(cfg.name)}&_=${Date.now()}`);
-
-      for (const url of candidateUrls) {
-        try {
-          const res = await fetch(url);
-          if (!res.ok) continue;
-          const csvText = await res.text();
-          if (!csvText || csvText.trim().startsWith('<!DOCTYPE') || csvText.trim().startsWith('<html')) {
-            continue;
-          }
-          const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
-          const rows = (parsed.data || []).filter(row =>
-            Object.values(row).some(v => v !== null && v !== undefined && String(v).trim() !== '')
-          );
-          if (rows.length > 0) {
-            return { ok: true, rows };
-          }
-        } catch (err) {
-          // 次のURLを試行
-        }
-      }
-      return { ok: false, rows: [] };
-    }
-
     async function fetchSheetDataById(sheetId, silent = false) {
       const sheetConfigs = [
         { key: 'characters', name: 'キャラクター' },
@@ -1624,7 +1595,7 @@
         { key: 'potentials', name: '潜在解放' },
         { key: 'memories', name: '廻想残滓' },
         { key: 'teamMasters', name: '編成マスター' },
-        { key: 'teamMembers', name: '編成メンバー' },
+        { key: 'teamMembers', name: '編成メンバー', gid: TEAM_MEMBERS_GID },
         { key: 'teamMemories', name: '編成残滓' }
       ];
 
@@ -1634,11 +1605,36 @@
       const failedSheets = [];
 
       for (const cfg of sheetConfigs) {
-        const result = await fetchCsvWithFallback(sheetId, cfg);
-        if (result.ok) {
-          newDb[cfg.key] = result.rows;
-          loadedCount++;
-        } else {
+        const urls = [];
+        if (cfg.gid) {
+          urls.push(`https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${encodeURIComponent(cfg.gid)}&_=${Date.now()}`);
+        }
+        urls.push(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(cfg.name)}&_=${Date.now()}`);
+
+        let loaded = false;
+        for (const url of urls) {
+          try {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const csvText = await res.text();
+            if (!csvText || csvText.trim().startsWith('<!DOCTYPE') || csvText.trim().startsWith('<html')) {
+              throw new Error('非CSVレスポンス');
+            }
+            const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
+            const filteredRows = (parsed.data || []).filter(row =>
+              Object.values(row).some(v => v !== null && v !== undefined && String(v).trim() !== '')
+            );
+            if (filteredRows.length > 0 || !cfg.gid) {
+              newDb[cfg.key] = filteredRows;
+              loadedCount++;
+              loaded = true;
+              break;
+            }
+          } catch (err) {
+            // 次のURLを試行
+          }
+        }
+        if (!loaded) {
           newDb[cfg.key] = [];
           failedSheets.push(cfg.name);
         }
