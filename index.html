@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ファンパレ―幻影記録 | phantom memory - 呪術廻戦 ファントムパレード 総合図鑑</title>
+  <title>幻影記録 | phantom memory - 呪術廻戦 ファントムパレード 総合図鑑</title>
   <meta name="description" content="呪術廻戦 ファントムパレード（ファンパレ）のキャラクター、スキル、オートスキル、潜在解放、廻想残滓、おすすめ編成をまとめた総合図鑑データベース「幻影記録（phantom memory）」。" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
@@ -869,7 +869,16 @@
       const currentIllust = illusts[state.activeIllustIndex];
 
       const charSkills = db.skills.filter(s => normId(pickField(s, ['キャラID', 'キャラクターID', 'ID'])) === canonicalId);
-      const charAutoSkills = db.autoskills.filter(a => normId(pickField(a, ['キャラID', 'キャラクターID', 'ID'])) === canonicalId);
+      const charAutoSkills = db.autoskills.filter(a => {
+        const autoCharId = normId(pickField(a, ['キャラID', 'キャラクターID', 'キャラクターＩＤ', '対象キャラID']));
+        if (autoCharId && autoCharId === canonicalId) return true;
+        const autoCharName = normalizeCharGroupKey(pickField(a, ['キャラクター名', 'キャラ名']));
+        const autoVer = normalizeCharGroupKey(pickField(a, ['バージョン名', 'バージョン']));
+        if (autoCharName && autoCharName === normalizeCharGroupKey(cName)) {
+          if (!autoVer || autoVer === normalizeCharGroupKey(cVer)) return true;
+        }
+        return false;
+      });
       const charPotentials = db.potentials.filter(p => normId(pickField(p, ['キャラID', 'キャラクターID', 'ID'])) === canonicalId);
       const charSpPotentials = charPotentials.filter(p => pickField(p, ['潜在解放区分', '区分']) === 'SP');
       const charNormalPotentials = charPotentials.filter(p => pickField(p, ['潜在解放区分', '区分']) !== 'SP');
