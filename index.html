@@ -1633,7 +1633,12 @@
       localStorage.setItem('fanpare_zukan_db_v4', JSON.stringify(db));
       if (!silent) {
         const warnText = failedSheets.length > 0 ? `（取得失敗: ${failedSheets.join('・')}）` : '';
-        setLoadStatus(`読み込み完了！キャラ ${db.characters.length}件 / オートスキル ${db.autoskills.length}件 / 残滓 ${db.memories.length}件 / 編成 ${db.teamMasters.length}件 ${warnText}`);
+        const memberPreview = newDb.teamMembers
+          .map(r => `${pickField(r, ['編成ID'])}:${pickField(r, ['キャラID'])}:${pickField(r, ['配置'])}`)
+          .join(' / ');
+        setLoadStatus(
+          `読み込み完了！キャラ ${db.characters.length}件 / オートスキル ${db.autoskills.length}件 / 残滓 ${db.memories.length}件 / 編成 ${db.teamMasters.length}件 / 編成メンバー ${newDb.teamMembers.length}件 [${memberPreview}] ${warnText}`
+        );
       }
       render();
       return true;
